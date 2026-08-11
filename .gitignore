@@ -1,0 +1,29 @@
+## Build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+*.dll
+*.pdb
+
+## NuGet
+*.nupkg
+packages/
+project.lock.json
+project.assets.json
+
+## Visual Studio / Rider / VS Code
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userprefs
+
+## Local machine-specific build settings
+## (SPTPath belongs in an environment variable or on the command line, never in the repo)
+Directory.Build.props.user
+*.props.user
+
+## Release packaging output
+dist/

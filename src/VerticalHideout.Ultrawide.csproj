@@ -1,0 +1,112 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <!-- Author-prefixed file name, per the usual SPT convention (cf. tarkin.hideoutuirevamp.dll). -->
+    <AssemblyName>MyButtHasARash.VerticalHideout.Ultrawide</AssemblyName>
+    <RootNamespace>VerticalHideout.Ultrawide</RootNamespace>
+    <Version>1.1.0</Version>
+    <Description>Ultrawide (wider than 16:9) layout support add-on for tarkin's Vertical Hideout.</Description>
+
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <DebugType>portable</DebugType>
+
+    <RepoRoot>$(MSBuildProjectDirectory)\..\</RepoRoot>
+
+    <!--
+      Copy the built DLL straight into the game. Off by default so a plain `dotnet build`
+      never writes into an SPT install.
+    -->
+    <DeployToSPT Condition="'$(DeployToSPT)' == ''">false</DeployToSPT>
+  </PropertyGroup>
+
+  <!--
+    SPTPath points at the SPT install root (the folder containing EscapeFromTarkov.exe).
+    Resolution order: -p:SPTPath=... -> SPTPath env var -> SPT_PATH env var.
+    MSBuild surfaces environment variables as properties, so $(SPTPath) already picks up an
+    env var of the same name; the fallback below only covers the alternate spelling.
+  -->
+  <PropertyGroup>
+    <SPTPath Condition="'$(SPTPath)' == ''">$(SPT_PATH)</SPTPath>
+    <SPTPath Condition="'$(SPTPath)' != ''">$(SPTPath.TrimEnd('\'))</SPTPath>
+    <SPTManagedPath>$(SPTPath)\EscapeFromTarkov_Data\Managed</SPTManagedPath>
+    <SPTBepInExPath>$(SPTPath)\BepInEx</SPTBepInExPath>
+  </PropertyGroup>
+
+  <Target Name="ValidateSPTPath" BeforeTargets="BeforeBuild">
+    <Error Condition="'$(SPTPath)' == ''"
+           Text="SPTPath is not set. Point it at your SPT install root, e.g. `dotnet build -c Release -p:SPTPath=D:\SPT`, or set an SPTPath environment variable. See README.md." />
+    <Error Condition="!Exists('$(SPTManagedPath)\Assembly-CSharp.dll')"
+           Text="'$(SPTManagedPath)\Assembly-CSharp.dll' was not found. SPTPath ('$(SPTPath)') does not look like an SPT install root." />
+    <Error Condition="!Exists('$(SPTBepInExPath)\plugins\spt\spt-reflection.dll')"
+           Text="'$(SPTBepInExPath)\plugins\spt\spt-reflection.dll' was not found. SPTPath ('$(SPTPath)') is missing the SPT BepInEx plugins." />
+  </Target>
+
+  <ItemGroup>
+    <!-- .NET Framework 4.7.2 reference assemblies, so this builds with the .NET SDK alone. -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="BepInEx">
+      <HintPath>$(SPTBepInExPath)\core\BepInEx.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(SPTBepInExPath)\core\0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="spt-reflection">
+      <HintPath>$(SPTBepInExPath)\plugins\spt\spt-reflection.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!--
+    The EFT managed assemblies. Assembly-CSharp's public surface drags in Sirenix, Comfort,
+    UnityEngine.* and friends, so the whole folder is referenced and only the BCL assemblies
+    (which would collide with the net472 reference assemblies) are excluded.
+  -->
+  <ItemGroup>
+    <EftManagedAssembly Include="$(SPTManagedPath)\*.dll"
+                        Exclude="$(SPTManagedPath)\mscorlib.dll;
+                                 $(SPTManagedPath)\netstandard.dll;
+                                 $(SPTManagedPath)\System.dll;
+                                 $(SPTManagedPath)\System.*.dll;
+                                 $(SPTManagedPath)\Mono.*.dll;
+                                 $(SPTManagedPath)\Microsoft.*.dll" />
+    <Reference Include="@(EftManagedAssembly)">
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <Target Name="DeployToSPT" AfterTargets="Build" Condition="'$(DeployToSPT)' == 'true'">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(SPTBepInExPath)\plugins" />
+    <Message Importance="high" Text="Deployed $(TargetFileName) to $(SPTBepInExPath)\plugins" />
+  </Target>
+
+  <!--
+    `dotnet build -t:Package` produces dist\VerticalHideout.Ultrawide-v<version>.zip laid out so it
+    extracts straight over an SPT install:  BepInEx\plugins\<dll>
+    This mirrors how Vertical Hideout itself is distributed. Note BepInEx only discovers plugins
+    under BepInEx\plugins - BepInEx\patchers is for Cecil preloader patchers and is never scanned
+    by the Chainloader, so a BaseUnityPlugin placed there would silently never load.
+  -->
+  <Target Name="Package" DependsOnTargets="Build">
+    <PropertyGroup>
+      <PackageStagingPath>$(RepoRoot)dist\staging</PackageStagingPath>
+      <PackageZipPath>$(RepoRoot)dist\$(AssemblyName)-v$(Version).zip</PackageZipPath>
+    </PropertyGroup>
+
+    <RemoveDir Directories="$(PackageStagingPath)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(PackageStagingPath)\BepInEx\plugins" />
+    <Delete Files="$(PackageZipPath)" />
+    <ZipDirectory SourceDirectory="$(PackageStagingPath)" DestinationFile="$(PackageZipPath)" />
+    <RemoveDir Directories="$(PackageStagingPath)" />
+
+    <Message Importance="high" Text="Packaged $(PackageZipPath)" />
+  </Target>
+
+</Project>
